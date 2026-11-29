@@ -1,12 +1,18 @@
 import './styles/classical.css';
 import './styles/app.css';
+import './styles/features.css';
 import { LibraryScene } from './scene.js';
 import { searchBooks, coverColor } from './books.js';
 import { t, label, toKey, getLang, setLang, applyStatic } from './i18n.js';
+import { openPanel } from './panel.js';
+import { canScan, scanIsbn, toIsbn } from './scanner.js';
 
 applyStatic();
 
-const KEY = 'folio-library-v1';
+// v2 keeps one shelf per year. v1 (a single shelf) is read once, on the first visit,
+// and left in place untouched as a backup.
+const KEY = 'folio-library-v2', OLD_KEY = 'folio-library-v1';
+const THIS_YEAR = String(new Date().getFullYear());
 const SW = ['#6b2a22', '#2f4a3a', '#1f2d44', '#8a6a3a', '#4a3a5a', '#2a2622', '#9b3b2f', '#3c5560'];
 const GENRES = ['Fiction', 'Non-fiction', 'Poetry', 'History', 'Philosophy', 'Science', 'Biography', 'Essays'];
 const STATUSES = ['To read', 'Reading', 'Finished'];
@@ -16,27 +22,47 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const today = () => new Date().toISOString().slice(0, 10);
 
 // ───────────────────────────── state
-const state = { phase: 'intro', goal: '20', goalN: 0, books: {}, modal: null, form: null, hover: null, wide: false, day: false };
+const state = { phase: 'intro', goal: '20', goalN: 0, books: {}, years: {}, year: THIS_YEAR, modal: null, form: null, hover: null, wide: false, day: false, panel: false };
+let migrated = false;
 try {
-  const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (s) Object.assign(state, { goalN: s.goal || 0, goal: String(s.goal || 20), books: s.books || {}, day: !!s.day });
+  let s = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (!s) {
+    const old = JSON.parse(localStorage.getItem(OLD_KEY) || 'null');
+    if (old) { s = { years: { [THIS_YEAR]: { goal: old.goal || 0, books: old.books || {} } }, day: !!old.day }; migrated = true; }
+  }
+  if (s) { state.years = s.years || {}; state.day = !!s.day; }
 } catch (e) { /* fresh start */ }
 // Keep saved values in their stable English form, whatever language they were written in.
-Object.values(state.books).forEach(b => {
+Object.values(state.years).forEach(Y => Object.values(Y.books || {}).forEach(b => {
   if (b.status) b.status = toKey(b.status);
   if (b.tags) b.tags = b.tags.map(toKey);
-});
+}));
+// The year that opens is always the current one; earlier years are a pick away.
+function loadYear(y) {
+  const Y = state.years[y] || { goal: 0, books: {} };
+  Object.assign(state, { year: y, goalN: Y.goal || 0, books: Y.books || {}, goal: String(Y.goal || state.goal || 20) });
+}
+loadYear(THIS_YEAR);
 const persist = () => {
-  try { localStorage.setItem(KEY, JSON.stringify({ goal: state.goalN, books: state.books, day: state.day })); }
+  if (state.goalN || Object.keys(state.books).length) state.years[state.year] = { goal: state.goalN, books: state.books };
+  try { localStorage.setItem(KEY, JSON.stringify({ version: 2, years: state.years, day: state.day })); }
   catch (e) { console.warn('Could not save library', e); }
 };
+if (migrated) persist();
 const doneCount = () => Object.keys(state.books).filter(k => +k < state.goalN).length;
+const yearList = () => [...new Set([THIS_YEAR, ...Object.keys(state.years).filter(y => state.years[y].goal > 0)])].sort().reverse();
+
+// Lite rendering on phones and low-memory devices; ?hq forces full quality, ?lite forces lite.
+const params = new URLSearchParams(location.search);
+const LITE = params.has('hq') ? false : params.has('lite') ? true
+  : (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 700) || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
 
 // ───────────────────────────── scene
 const scene = new LibraryScene($('stage'), {
   onHover: (s) => { state.hover = s; renderHud(); },
   onPick: (i) => openSlot(i),
   onWideChange: (w) => { state.wide = w; renderHud(); },
+  lite: LITE,
 });
 if (import.meta.env.DEV) window.__folio = scene;
 
@@ -52,10 +78,13 @@ function renderChrome() {
   const tt = $('timeToggle'), tip = state.day ? t('toEvening') : t('toDay');
   tt.innerHTML = state.day ? MOON : SUN; tt.title = tip; tt.setAttribute('aria-label', tip);
   document.querySelectorAll('#langSwitch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === getLang())));
+  const ys = yearList(), sel = $('yearSel');
+  sel.innerHTML = ys.map(y => `<option value="${y}" ${y === state.year ? 'selected' : ''}>${y}</option>`).join('');
+  sel.setAttribute('aria-label', t('year'));
   renderHud();
 }
 function renderHud() {
-  const shelf = state.phase === 'shelf', open = state.modal != null;
+  const shelf = state.phase === 'shelf', open = state.modal != null || state.panel;
   $('hud').hidden = !shelf || open;
   if (!shelf) return;
   const done = doneCount(), hb = state.hover != null ? state.books[state.hover] : null;
@@ -77,6 +106,40 @@ $('changeGoalBtn').addEventListener('click', () => {
   scene.phase = 'intro'; scene.unfocus(); renderChrome();
 });
 $('timeToggle').addEventListener('click', () => { state.day = !state.day; scene.setDay(state.day); persist(); renderChrome(); });
+$('yearSel').addEventListener('change', (e) => switchYear(e.target.value));
+$('listBtn').addEventListener('click', () => openBooksPanel());
+
+// Each year has its own goal and shelf. A year without a goal opens on the goal question.
+function switchYear(y) {
+  if (y === state.year || !scene.renderer) return;
+  if (state.modal != null) closeModal();
+  if (state.panel) closeBooksPanel();
+  persist();
+  loadYear(y);
+  Object.assign(state, { hover: null, wide: false });
+  scene.wide = false; scene.setBooks(state.books); scene.reserve(state.goalN);
+  if (state.goalN > 0) { state.phase = 'shelf'; scene.phase = 'shelf'; scene.focusZone(2.2); }
+  else { state.phase = 'intro'; scene.phase = 'intro'; scene.unfocus(); }
+  $('goalInput').value = state.goal;
+  renderChrome();
+}
+
+// ───────────────────────────── "My books": list and stats
+function openBooksPanel() {
+  if (state.modal != null) return;
+  state.panel = true; scene.modalOpen = true; state.hover = null;
+  openPanel($('panelRoot'), {
+    year: state.year, goalN: state.goalN, books: state.books, isCurrentYear: state.year === THIS_YEAR,
+    onClose: () => closeBooksPanel(),
+    onPick: (i) => { closeBooksPanel(); if (state.wide) scene.setWide(false); openSlot(i); },
+  });
+  renderHud();
+}
+function closeBooksPanel() {
+  state.panel = false; scene.modalOpen = false; $('panelRoot').innerHTML = '';
+  renderHud();
+  $('listBtn').focus({ preventScroll: true });
+}
 $('langSwitch').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-lang]');
   if (!b || !setLang(b.dataset.lang)) return;
@@ -87,10 +150,10 @@ $('langSwitch').addEventListener('click', (e) => {
 function submitGoal() {
   const N = Math.max(1, Math.min(120, parseInt(state.goal, 10) || 0));
   if (!N || !scene.renderer) return;
-  const books = {}; Object.keys(state.books).forEach(k => { if (+k < N) books[k] = state.books[k]; });
-  Object.assign(state, { goalN: N, goal: String(N), books, phase: 'shelf', wide: false });
+  // Books beyond a lowered goal stay saved (just off the shelf) and return if the goal goes back up.
+  Object.assign(state, { goalN: N, goal: String(N), phase: 'shelf', wide: false });
   $('goalInput').value = state.goal;
-  scene.setBooks(books); scene.reserve(N); scene.phase = 'shelf'; scene.wide = false; scene.focusZone(2.8);
+  scene.setBooks(state.books); scene.reserve(N); scene.phase = 'shelf'; scene.wide = false; scene.focusZone(2.8);
   persist(); renderChrome();
 }
 
@@ -155,6 +218,7 @@ function renderModal() {
           <div class="title-wrap">
             <input class="f-in f-title" id="fTitle" value="${esc(f.title)}" placeholder="${esc(t('titlePh'))}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggest">
             <span class="search-spin" id="spin" hidden></span>
+            ${canScan() ? `<button type="button" class="scan-btn" data-act="scan" title="${esc(t('scan'))}" aria-label="${esc(t('scan'))}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></button>` : ''}
             <div class="suggest" id="suggest" role="listbox" hidden></div>
           </div>
         </div>
@@ -248,6 +312,7 @@ function onCardClick(e) {
   if (d.act === 'close') return closeModal();
   if (d.act === 'save') return saveBook();
   if (d.act === 'remove') return removeBook();
+  if (d.act === 'scan') return startScan();
   if (d.status) {
     if (d.status === 'Finished' && !f.end) { f.end = today(); $('fEnd').value = f.end; }
     return setField('status', d.status);
@@ -281,15 +346,20 @@ function scheduleSearch() {
   clearTimeout(searchT);
   const q = state.form.title.trim();
   if (q.length < 3) { hideSuggest(); return; }
-  searchT = setTimeout(() => runSearch(q), 350);
+  // An ISBN typed into the title field is looked up as an ISBN.
+  const isbn = toIsbn(q);
+  searchT = setTimeout(() => (isbn ? runSearch(`isbn:${isbn}`, { isbn }) : runSearch(q)), 350);
 }
-async function runSearch(q) {
+async function runSearch(q, { isbn = '', auto = false } = {}) {
   if (searchCtl) searchCtl.abort();
   searchCtl = new AbortController();
   $('spin').hidden = false;
   try {
     results = await searchBooks(q, { signal: searchCtl.signal });
-    active = -1; showSuggest();
+    active = -1;
+    if (isbn && !results.length) showSuggest(t('isbnNone', isbn));
+    else if (auto && results.length) applyResult(0);
+    else showSuggest();
   } catch (e) {
     if (e.name !== 'AbortError') { results = []; showSuggest(t('searchError')); }
   } finally { if ($('spin')) $('spin').hidden = true; }
@@ -331,7 +401,21 @@ function applyResult(k) {
   if (r.cover) coverColor(r.cover).then(col => { if (col && state.form && state.form.cover === r.cover) { state.form.color = col; renderCardParts(); queuePreview(); } });
 }
 
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.modal != null) closeModal(); });
+// Scan the barcode on the back of the book, then fill the card from Open Library.
+async function startScan() {
+  const slot = state.modal;
+  hideSuggest();
+  const isbn = await scanIsbn();
+  if (!isbn || state.modal !== slot || !state.form) return;
+  showSuggest(t('isbnSearching', isbn));
+  runSearch(`isbn:${isbn}`, { isbn, auto: true });
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (state.modal != null) closeModal();
+  else if (state.panel) closeBooksPanel();
+});
 
 // ───────────────────────────── boot
 scene.day = state.day;

@@ -8,8 +8,12 @@ const SLOT_PICK_OUT = 0.16;
 const SLOT_PICK_TURN = -0.55;
 
 export class LibraryScene {
-  constructor(host, { onHover, onPick, onWideChange } = {}) {
+  constructor(host, { onHover, onPick, onWideChange, lite = false } = {}) {
     this.host = host;
+    // Lite mode (phones): capped resolution, fewer dust motes, shadows redrawn only when
+    // something moves, and a slow redraw rate while the scene is still. Saves battery.
+    this.lite = lite;
+    this.lastDraw = 0; this.shadowDirty = true;
     this.onHover = onHover || (() => {});
     this.onPick = onPick || (() => {});
     this.onWideChange = onWideChange || (() => {});
@@ -33,8 +37,10 @@ export class LibraryScene {
     this.books = books;
     const host = this.host;
     const R = this.renderer = new T.WebGLRenderer({ antialias: true });
-    R.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    R.setPixelRatio(Math.min(window.devicePixelRatio, this.lite ? 1.5 : 2));
     R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+    // Shadow maps don't depend on the camera, so in lite mode they are only redrawn when a light or book moves.
+    if (this.lite) R.shadowMap.autoUpdate = false;
     R.toneMapping = T.ACESFilmicToneMapping; R.outputColorSpace = T.SRGBColorSpace;
     host.appendChild(R.domElement); R.domElement.style.display = 'block';
     R.domElement.style.touchAction = 'none';
@@ -458,7 +464,7 @@ export class LibraryScene {
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    const N = 1100;
+    const N = this.lite ? 350 : 1100;
     this.dustBase = new Float32Array(N * 3); this.dustPh = new Float32Array(N);
     const pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
@@ -534,6 +540,8 @@ export class LibraryScene {
       this.fillDecor(row, start + n * .04 + .008, this.meshSink(row));
       this.reserved.push(row); rem -= n;
     }
+    this.shadowDirty = true;
+    if (!this.slots.length) { this.zone = null; return; }
     let a = 1e9, bx = -1e9, c = 1e9, d = -1e9;
     this.slots.forEach(m => { a = Math.min(a, m.position.x); bx = Math.max(bx, m.position.x); c = Math.min(c, m.position.y - m.scale.y / 2); d = Math.max(d, m.position.y + m.scale.y / 2); });
     this.zone = { cx: (a + bx) / 2, cy: (c + d) / 2, w: bx - a + .1, h: d - c + .06 };
@@ -664,6 +672,8 @@ export class LibraryScene {
 
   // ───────────────────────────── frame
   tick(now) {
+    // Anything animating this frame? (camera moves, book slides, hover nudges, drag-to-look)
+    let busy = this.tweens.length > 0;
     this.tweens = this.tweens.filter(t => { const p = Math.min(1, (now - t.t0) / t.dur); t.fn(this.ease(p)); return p < 1; });
     const L = this.lv, dm = this.dim;
     this.hemi.intensity = L.hemi * dm; this.front.intensity = L.front * (.4 + .6 * dm); this.sun.intensity = L.sun * (.45 + .55 * dm);
@@ -686,8 +696,9 @@ export class LibraryScene {
 
     // Slots: hover nudge + tilt, the pick slide-out, the glow after filing a book.
     this.slots.forEach((m, i) => {
-      const u = m.userData;
-      u.hov += ((hov === i ? 1 : 0) - u.hov) * .16;
+      const u = m.userData, dh = (hov === i ? 1 : 0) - u.hov;
+      if (Math.abs(dh) > .002) busy = true;
+      u.hov += dh * .16;
       const p = u.pick;
       m.position.set(u.basePos.x, u.basePos.y + p * .025, u.basePos.z + u.hov * .045 + p * SLOT_PICK_OUT);
       m.rotation.set(u.hov * .06 * (1 - p), p * SLOT_PICK_TURN, 0);
@@ -697,7 +708,11 @@ export class LibraryScene {
     });
 
     // Camera: base path, mouse parallax, and drag-to-look in the wide view.
-    const lk = this.look; lk.yaw += (lk.ty - lk.yaw) * .08; lk.pitch += (lk.tp - lk.pitch) * .08;
+    const lk = this.look;
+    if (Math.abs(lk.ty - lk.yaw) > 1e-4 || Math.abs(lk.tp - lk.pitch) > 1e-4) busy = true;
+    lk.yaw += (lk.ty - lk.yaw) * .08; lk.pitch += (lk.tp - lk.pitch) * .08;
+    const lm = this.lastMouse || (this.lastMouse = { x: 0, y: 0 });
+    if (lm.x !== this.mouse.x || lm.y !== this.mouse.y) { busy = true; lm.x = this.mouse.x; lm.y = this.mouse.y; }
     const par = !this.parallax || this.modalOpen ? 0 : 1, sc = this.phase === 'shelf' ? (this.wide ? .5 : .25) : 1;
     const cam = this.cam;
     cam.position.set(this.camPos.x + this.mouse.x * .14 * sc * par, this.camPos.y + this.mouse.y * .07 * sc * par, this.camPos.z);
@@ -708,6 +723,12 @@ export class LibraryScene {
       dir.applyAxisAngle(right, lk.pitch);
     }
     cam.lookAt(cam.position.clone().add(dir));
+    if (this.lite) {
+      if (busy || this.shadowDirty) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; }
+      // Still scene: only the dust drifts, slowly, so ~10 redraws a second are plenty.
+      else if (now - this.lastDraw < 100) return;
+    }
+    this.lastDraw = now;
     this.renderer.render(this.scene, cam);
   }
 }

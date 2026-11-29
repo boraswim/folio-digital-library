@@ -1,0 +1,100 @@
+/* Folio — years, the "My books" panel (list + stats) and the ISBN scanner. */
+
+/* The shelf bar has three buttons now; give the hint room to stay on one or two lines. */
+@media (min-width: 701px) {
+  .hud { width: min(760px, calc(100% - 48px)); }
+  .hud-hint { flex: 1 1 auto; }
+}
+
+/* year switcher in the top bar */
+.year-sel { pointer-events: auto; align-self: center; height: 32px; padding: 0 26px 0 10px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23e1ad66' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 9px center; background-color: rgba(24,21,18,.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(243,242,242,.22); border-radius: var(--radius-md); color: #f3f2f2; font-family: var(--font-heading); font-size: 18px; font-feature-settings: 'tnum'; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.year-sel:hover, .year-sel:focus-visible { border-color: #e1ad66; outline: none; }
+.year-sel option { color: #201f1d; background: #f3f2f2; }
+
+/* "My books" panel */
+/* Fixed height, so the card doesn't jump while the list is filtered; the body scrolls. */
+.panel-c { display: flex; flex-direction: column; width: min(760px, 100%); height: min(680px, 100%); overflow: hidden; }
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px 4px; }
+.panel-c .card-hole { flex: none; align-self: center; }
+.panel-c .card-head { align-items: center; gap: 16px; }
+.tabs { display: flex; gap: 4px; margin-right: auto; margin-left: 8px; }
+.tabs button { padding: 4px 12px; background: transparent; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--color-neutral-700); font-family: var(--font-body); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.tabs button[aria-selected="true"] { border-color: var(--color-accent); color: var(--color-accent-800); background: var(--color-accent-100); }
+
+/* list */
+.list-tools { display: flex; gap: 16px; align-items: end; border-bottom: 1px solid var(--color-divider); padding-bottom: 8px; }
+.list-search { flex: 1; font-family: var(--font-heading); font-size: 20px; padding: 4px 0; }
+.list-sort { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-style: italic; color: var(--color-neutral-700); }
+.list-sort select { font-family: var(--font-body); font-size: 14px; color: var(--color-text); background: transparent; border: 1px solid var(--color-divider); border-radius: 3px; padding: 3px 6px; }
+.list-filters { border-bottom: 1px solid var(--color-divider); }
+.book-list { list-style: none; margin: 0; padding: 0; }
+.book-list li + li { border-top: 1px solid var(--color-divider); }
+.book-list button { width: 100%; display: grid; grid-template-columns: 26px 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 4px; background: transparent; border: 0; text-align: left; color: var(--color-text); font-family: var(--font-body); cursor: pointer; }
+.book-list button:hover, .book-list button:focus-visible { background: color-mix(in srgb, var(--color-accent) 9%, transparent); outline: none; }
+.li-no { font-family: var(--font-heading); font-size: 15px; color: var(--color-neutral-600); font-feature-settings: 'tnum'; }
+.li-cover { position: relative; width: 36px; height: 52px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.li-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.li-main { min-width: 0; display: flex; flex-direction: column; }
+.li-t { font-family: var(--font-heading); font-weight: 600; font-size: 18px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li-a { font-style: italic; font-size: 13px; color: var(--color-neutral-700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 12.5px; color: var(--color-neutral-700); white-space: nowrap; }
+.li-stars { color: var(--color-accent); letter-spacing: 1px; }
+.li-d { font-feature-settings: 'tnum'; }
+.list-empty { list-style: none; padding: 28px 4px; font-style: italic; color: var(--color-neutral-700); }
+
+/* stats */
+.stat-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+.stat-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); }
+.kicker-d { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--color-accent-700); }
+.stat-v { font-family: var(--font-heading); font-size: 34px; line-height: 1.05; font-feature-settings: 'tnum'; }
+.stat-s { font-size: 12.5px; color: var(--color-neutral-700); min-height: 1.2em; }
+.pace { margin: 14px 0 0; font-family: var(--font-heading); font-style: italic; font-size: 18px; color: var(--color-text); }
+.stat-block { margin-top: 22px; }
+.stat-block h3 { margin: 0 0 10px; font-family: var(--font-body); font-weight: 400; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--color-neutral-700); }
+.stat-note { margin: 8px 0 0; font-size: 12.5px; font-style: italic; color: var(--color-neutral-700); }
+
+/* Books per month: one series in one hue, rounded data end on the baseline, 2px gaps,
+   value labels only on months with books, a tooltip on hover or keyboard focus. */
+.mchart { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; height: 150px; margin-bottom: 26px; padding-top: 18px; border-bottom: 1px solid color-mix(in srgb, #201f1d 30%, transparent); }
+.mbar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; outline: none; cursor: default; }
+.mbar-fill { width: min(26px, 70%); background: var(--color-accent); border-radius: 4px 4px 0 0; }
+.mbar-v { font-size: 12px; color: var(--color-text); font-feature-settings: 'tnum'; margin-bottom: 3px; }
+.mbar-m { position: absolute; top: 100%; margin-top: 5px; font-size: 11px; color: var(--color-neutral-700); white-space: nowrap; }
+.mbar:hover .mbar-fill, .mbar:focus-visible .mbar-fill { background: var(--color-accent-700); }
+.mbar:hover::after, .mbar:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% - 14px); left: 50%; transform: translateX(-50%); padding: 4px 8px; background: #201f1d; color: #f3f2f2; font-size: 12px; border-radius: 3px; white-space: nowrap; z-index: 2; pointer-events: none; }
+.mbar:first-child:hover::after, .mbar:first-child:focus-visible::after { left: 0; transform: none; }
+.mbar:last-child:hover::after, .mbar:last-child:focus-visible::after { left: auto; right: 0; transform: none; }
+
+/* genres: horizontal bars, one hue, counts as direct labels */
+.gbar { display: grid; grid-template-columns: 110px minmax(0, 1fr) 28px; gap: 10px; align-items: center; height: 26px; }
+.gbar-k { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gbar-track { height: 10px; }
+.gbar-track > span { display: block; height: 100%; background: var(--color-accent); border-radius: 0 4px 4px 0; }
+.gbar-n { font-size: 13px; text-align: right; font-feature-settings: 'tnum'; color: var(--color-text); }
+
+/* ISBN scan button on the card, and the camera view */
+.scan-btn { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 4px; padding: 0; background: transparent; border: 1px solid var(--color-divider); border-radius: var(--radius-md); color: var(--color-accent-700); cursor: pointer; }
+.scan-btn:hover, .scan-btn:focus-visible { border-color: var(--color-accent); outline: none; }
+.scanner { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; align-items: center; justify-content: center; }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scan-frame { position: relative; width: min(78vw, 420px); aspect-ratio: 2 / 1; border: 2px solid #e1ad66; border-radius: 10px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); }
+.scan-msg { position: absolute; left: 20px; right: 20px; top: max(24px, env(safe-area-inset-top)); margin: 0; text-align: center; color: #f3f2f2; font-family: var(--font-heading); font-size: 20px; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+.scan-close { position: absolute; bottom: max(28px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); min-width: 140px; height: 44px; background: rgba(24,21,18,.8); color: #f3f2f2; border: 1px solid rgba(243,242,242,.4); font-size: 16px; }
+
+@media (max-width: 700px) {
+  .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-v { font-size: 28px; }
+  .list-tools { flex-wrap: wrap; }
+  .list-search { flex-basis: 100%; font-size: 18px; }
+  .book-list button { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .li-no { display: none; }
+  .gbar { grid-template-columns: 92px minmax(0, 1fr) 24px; }
+  .tabs { margin-left: 0; }
+  .tabs button { padding: 4px 9px; }
+  .year-sel { font-size: 16px; padding-left: 8px; }
+  .mbar-m { font-size: 9.5px; }
+  /* the shelf bar's three buttons share one row under the hint */
+  .hud-row { gap: 6px; }
+  .hud-row > button { flex: 1 1 0; justify-content: center; padding: 7px 4px; white-space: nowrap; min-width: 0; }
+  .hud-row > button svg { display: none; }
+}
