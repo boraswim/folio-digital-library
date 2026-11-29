@@ -180,7 +180,7 @@ input[type=number]::-webkit-inner-spin-button { opacity: .35; }
 @media (max-height: 620px) {
   .app { min-height: 0; }
   .topbar { padding-top: 14px; padding-bottom: 14px; }
-  .intro { top: 64px; bottom: 12px; overflow-y: auto; padding: 20px 24px; gap: 10px; }
+  .intro { top: 74px; bottom: 12px; overflow-y: auto; padding: 20px 24px; gap: 10px; }
   .intro h1 { font-size: 30px; }
   .goal-field input { font-size: 44px; }
   .hud { bottom: 12px; padding: 10px 16px 12px; gap: 8px; }
