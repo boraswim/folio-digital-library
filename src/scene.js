@@ -55,6 +55,8 @@ export class LibraryScene {
     const resize = () => {
       const w = host.clientWidth, h = host.clientHeight;
       R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); this.fitOverview();
+      // Rotating a phone or resizing the window: refit the shelf so no book ends up off screen.
+      if (this.zone && this.phase === 'shelf') this.moveCam(this.wide ? this.overview : this.zoneView(), 450);
     };
     this.ro = new ResizeObserver(resize); this.ro.observe(host); resize();
     this.bindInput();
@@ -623,7 +625,9 @@ export class LibraryScene {
   }
   zoneView() {
     const z = this.zone, cam = this.cam, tv = Math.tan(cam.fov * Math.PI / 360);
-    const dist = Math.max(.85, Math.max((z.h / 2 + .14) / tv, (z.w / 2 + .16) / (tv * cam.aspect)) * 1.12);
+    // Portrait screens are width-bound, so use a slimmer side margin there: the books are bigger to tap.
+    const side = cam.aspect < 1 ? .04 : .16, pad = cam.aspect < 1 ? 1.03 : 1.12;
+    const dist = Math.max(.85, Math.max((z.h / 2 + .14) / tv, (z.w / 2 + side) / (tv * cam.aspect)) * pad);
     return { pos: new T.Vector3(z.cx, z.cy + .02, this.D + dist), look: new T.Vector3(z.cx, z.cy - .03, this.D * .3) };
   }
   tween(dur, fn, tag) { this.tweens = this.tweens.filter(t => !tag || t.tag !== tag); this.tweens.push({ t0: performance.now(), dur, fn, tag }); }
