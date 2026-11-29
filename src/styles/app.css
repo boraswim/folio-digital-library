@@ -174,3 +174,15 @@ input[type=number]::-webkit-inner-spin-button { opacity: .35; }
 .lang-switch button:focus-visible { outline: 2px solid #e1ad66; outline-offset: 1px; }
 /* On narrow screens the shelf panel spans the bottom, so the switch moves under the top bar. */
 @media (max-width: 760px) { .lang-switch { bottom: auto; top: 76px; right: 24px; } }
+
+/* Short screens (a phone on its side): fit the page to the screen instead of a 620px minimum,
+   so the shelf stays centred and the bottom panel stays visible. */
+@media (max-height: 620px) {
+  .app { min-height: 0; }
+  .topbar { padding-top: 14px; padding-bottom: 14px; }
+  .intro { top: 64px; bottom: 12px; overflow-y: auto; padding: 20px 24px; gap: 10px; }
+  .intro h1 { font-size: 30px; }
+  .goal-field input { font-size: 44px; }
+  .hud { bottom: 12px; padding: 10px 16px 12px; gap: 8px; }
+  .hud-hint { font-size: 17px; }
+}
